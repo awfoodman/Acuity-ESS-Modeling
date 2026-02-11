@@ -1,0 +1,353 @@
+@page "/project/{ProjectId:int}/results/{VersionId:int}"
+@using Acuity.EssModeling.Services
+@using Acuity.EssModeling.Data.Entities
+@using Microsoft.JSInterop
+@inject ModelComparisonService ComparisonService
+@inject ProjectService ProjectService
+@inject OptimizationService OptService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+@rendermode InteractiveServer
+
+<PageTitle>Model Results — ESS Modeling</PageTitle>
+
+<div class="page-content">
+    @if (_version == null || _results == null)
+    {
+        <div class="empty-state">
+            <div class="empty-state__icon"><i class="bi bi-hourglass-split"></i></div>
+            <div class="empty-state__text">Loading results...</div>
+        </div>
+    }
+    else
+    {
+        <div style="margin-bottom: 1.5rem;">
+            <a href="/project/@ProjectId" style="color: var(--acuity-clean-green); text-decoration: none; font-size: 0.85rem;">
+                <i class="bi bi-arrow-left"></i> Back to Project
+            </a>
+        </div>
+
+        <div class="section-header">
+            <div>
+                <h2 style="font-size: 1.1rem; letter-spacing: 3px;">
+                    v@(_version.VersionNumber) — @_version.Label
+                </h2>
+                <div style="color: var(--acuity-text-muted); font-size: 0.8rem; margin-top: 0.25rem;">
+                    Completed @_version.CompletedUtc?.ToString("MMM d, yyyy HH:mm")
+                </div>
+            </div>
+            <div class="quick-actions">
+                @if (_allVersions?.Count > 1)
+                {
+                    <select class="text-input" style="width: auto; font-size: 0.85rem;"
+                            @onchange="OnCompareVersionChanged">
+                        <option value="">Compare with...</option>
+                        @foreach (var v in _allVersions.Where(x => x.Id != VersionId))
+                        {
+                            <option value="@v.Id">v@(v.VersionNumber) — @v.Label</option>
+                        }
+                    </select>
+                }
+            </div>
+        </div>
+
+        @* KPI Summary *@
+        <div class="kpi-row">
+            <div class="kpi-card">
+                <div class="kpi-card__label">Total Savings</div>
+                <div class="kpi-card__value green">$@(_results.TotalSavings.ToString("N0"))</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-card__label">Energy Savings</div>
+                <div class="kpi-card__value blue">$@(_results.TotalEnergySavings.ToString("N0"))</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-card__label">Demand Savings</div>
+                <div class="kpi-card__value orange">$@(_results.TotalDemandSavings.ToString("N0"))</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-card__label">PV Generation</div>
+                <div class="kpi-card__value">@((_results.PvGenerationKwh / 1000).ToString("N0")) <span style="font-size: 0.85rem; font-weight: 400;">MWh</span></div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-card__label">ESS Discharge</div>
+                <div class="kpi-card__value">@((_results.EssDischargeKwh / 1000).ToString("N0")) <span style="font-size: 0.85rem; font-weight: 400;">MWh</span></div>
+            </div>
+        </div>
+
+        @* Monthly Cost Chart *@
+        <section class="card" style="margin-bottom: 1.5rem;">
+            <header class="card-header"><h2>Monthly Cost Summary</h2></header>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="monthly-chart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        @* Interval Dispatch Chart *@
+        <section class="card" style="margin-bottom: 1.5rem;">
+            <header class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+                <h2>
+                    Interval Dispatch — @(_selectedMonthName)
+                </h2>
+                <select class="text-input" style="width: auto; font-size: 0.85rem;"
+                        value="@_selectedMonth" @onchange="OnMonthChanged">
+                    @foreach (var m in _results.MonthlySummaries)
+                    {
+                        <option value="@m.Month">@m.MonthName</option>
+                    }
+                </select>
+            </header>
+            <div class="card-body">
+                @if (_intervalLoading)
+                {
+                    <div style="text-align: center; padding: 2rem; color: var(--acuity-text-muted);">
+                        <i class="bi bi-hourglass-split"></i> Loading interval data...
+                    </div>
+                }
+                <div class="chart-container" style="height: 350px; @(_intervalLoading ? "display: none;" : "")">
+                    <canvas id="interval-chart"></canvas>
+                </div>
+                @if (_currentDispatch != null && !_intervalLoading && _currentDispatch.PeakDemandBefore > 0)
+                {
+                    <div class="peak-demand-summary">
+                        <div class="peak-demand-item">
+                            <span style="color: #1e3a5f;"><i class="bi bi-dash-lg" style="font-weight: bold;"></i></span>
+                            Peak Demand (Before): <strong>@(_currentDispatch.PeakDemandBefore.ToString("N0")) kW</strong>
+                        </div>
+                        <div class="peak-demand-item">
+                            <span style="color: #5bade8;"><i class="bi bi-dash-lg" style="font-weight: bold;"></i></span>
+                            Peak Demand (After): <strong>@(_currentDispatch.PeakDemandAfter.ToString("N0")) kW</strong>
+                        </div>
+                        <div class="peak-demand-item">
+                            <span style="color: var(--acuity-clean-green);"><i class="bi bi-arrow-down"></i></span>
+                            Reduction: <strong>@((_currentDispatch.PeakDemandBefore - _currentDispatch.PeakDemandAfter).ToString("N0")) kW</strong>
+                            — Saves <strong style="color: var(--acuity-clean-green);">$@(_currentDispatch.DemandCostSavings.ToString("N0"))</strong>
+                            <span style="color: var(--acuity-text-muted); font-size: 0.8rem;">(@($"{_currentDispatch.DemandRate:N0}")/kW)</span>
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+
+        @* Battery Dispatch Chart *@
+        @if (_constraints != null && _constraints.BatteryEnergyCapacityKwh > 0)
+        {
+            <section class="card" style="margin-bottom: 1.5rem;">
+                <header class="card-header"><h2>Battery Dispatch — @(_selectedMonthName)</h2></header>
+                <div class="card-body">
+                    <div class="chart-container" style="height: 250px; @(_intervalLoading ? "display: none;" : "")">
+                        <canvas id="battery-chart"></canvas>
+                    </div>
+                </div>
+            </section>
+        }
+
+
+        @* Monthly Table *@
+        <section class="card monthly-summary">
+            <header class="card-header"><h2>Monthly Details</h2></header>
+            <div class="card-body" style="overflow-x: auto;">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Month</th>
+                            <th class="number">Load (MWh)</th>
+                            <th class="number">PV (MWh)</th>
+                            <th class="number">ESS Disch. (MWh)</th>
+                            <th class="number">Net (MWh)</th>
+                            <th class="number">Peak (kW)</th>
+                            <th class="number">Energy Cost</th>
+                            <th class="number">Demand Cost</th>
+                            <th class="number">Total Cost</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var m in _results.MonthlySummaries)
+                        {
+                            <tr>
+                                <td>@m.MonthName</td>
+                                <td class="number">@((m.LoadKwh / 1000).ToString("N1"))</td>
+                                <td class="number">@((m.PvKwh / 1000).ToString("N1"))</td>
+                                <td class="number">@((m.EssDischargeKwh / 1000).ToString("N1"))</td>
+                                <td class="number">@((m.NetDemandKwh / 1000).ToString("N1"))</td>
+                                <td class="number">@(m.PeakDemandKw.ToString("N0"))</td>
+                                <td class="number">$@(m.EnergyCost.ToString("N0"))</td>
+                                <td class="number">$@(m.DemandCost.ToString("N0"))</td>
+                                <td class="number"><strong>$@(m.TotalCost.ToString("N0"))</strong></td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td><strong>Annual</strong></td>
+                            <td class="number"><strong>@((_results.MonthlySummaries.Sum(m => m.LoadKwh) / 1000).ToString("N0"))</strong></td>
+                            <td class="number"><strong>@((_results.PvGenerationKwh / 1000).ToString("N0"))</strong></td>
+                            <td class="number"><strong>@((_results.EssDischargeKwh / 1000).ToString("N0"))</strong></td>
+                            <td class="number"><strong>@((_results.MonthlySummaries.Sum(m => m.NetDemandKwh) / 1000).ToString("N0"))</strong></td>
+                            <td class="number"><strong>@(_results.MonthlySummaries.Max(m => m.PeakDemandKw).ToString("N0"))</strong></td>
+                            <td class="number"><strong>$@(_results.MonthlySummaries.Sum(m => m.EnergyCost).ToString("N0"))</strong></td>
+                            <td class="number"><strong>$@(_results.MonthlySummaries.Sum(m => m.DemandCost).ToString("N0"))</strong></td>
+                            <td class="number"><strong>$@(_results.MonthlySummaries.Sum(m => m.TotalCost).ToString("N0"))</strong></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter] public int ProjectId { get; set; }
+    [Parameter] public int VersionId { get; set; }
+
+    private ModelVersion? _version;
+    private OptimizationResults? _results;
+    private List<ModelVersion>? _allVersions;
+    private OptimizationConstraints? _constraints;
+    private bool _chartRendered;
+
+    // Interval chart state
+    private int _selectedMonth;
+    private string _selectedMonthName = "";
+    private bool _intervalLoading;
+    private IntervalDispatchResult? _currentDispatch;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _version = await ComparisonService.GetVersionAsync(VersionId);
+        _allVersions = await ComparisonService.GetVersionsForProjectAsync(ProjectId);
+
+        if (_version?.ResultJson != null)
+        {
+            _results = OptimizationResults.FromJson(_version.ResultJson);
+            _constraints = OptimizationConstraints.FromJson(_version.ConstraintJson);
+
+            // Default to the month with highest total cost (proxy for peak TOU)
+            if (_results?.MonthlySummaries.Count > 0)
+            {
+                var peakMonth = _results.MonthlySummaries.OrderByDescending(m => m.TotalCost).First();
+                _selectedMonth = peakMonth.Month;
+                _selectedMonthName = peakMonth.MonthName;
+            }
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_results != null && !_chartRendered)
+        {
+            _chartRendered = true;
+            await RenderMonthlyChart();
+            await LoadAndRenderIntervalChart();
+        }
+    }
+
+    private async Task RenderMonthlyChart()
+    {
+        if (_results == null) return;
+
+        var chartData = new
+        {
+            labels = _results.MonthlySummaries.Select(m => m.MonthName.Substring(0, 3)).ToArray(),
+            yAxisLabel = "Cost ($)",
+            datasets = new[]
+            {
+                new { label = "Energy Cost", data = _results.MonthlySummaries.Select(m => m.EnergyCost).ToArray(), color = "#1e8bf7" },
+                new { label = "Demand Cost", data = _results.MonthlySummaries.Select(m => m.DemandCost).ToArray(), color = "#f59e0b" }
+            }
+        };
+
+        await JS.InvokeVoidAsync("EssCharts.renderMonthlyChart", "monthly-chart", chartData);
+    }
+
+    private async Task OnMonthChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var month))
+        {
+            _selectedMonth = month;
+            _selectedMonthName = _results?.MonthlySummaries.FirstOrDefault(m => m.Month == month)?.MonthName ?? "";
+            await LoadAndRenderIntervalChart();
+        }
+    }
+
+    private async Task LoadAndRenderIntervalChart()
+    {
+        _intervalLoading = true;
+        StateHasChanged();
+
+        var dispatch = await OptService.GetIntervalDispatchAsync(ProjectId, _selectedMonth, _constraints);
+        _currentDispatch = dispatch;
+
+        if (dispatch.Points.Count > 0)
+        {
+            // Downsample labels for readability (every 4 hours = every 16 points)
+            var labels = dispatch.Points.Select((p, i) => i % 16 == 0 ? p.Timestamp : "").ToArray();
+
+            // Main dispatch chart: Demand Before, Demand After + peak demand lines
+            var datasets = new List<object>
+            {
+                new { label = "Demand Before", data = dispatch.Points.Select(p => p.LoadKw).ToArray(),
+                      color = "#1e3a5f", fill = true, order = 2 },
+                new { label = "Demand After", data = dispatch.Points.Select(p => p.NetDemandKw).ToArray(),
+                      color = "#5bade8", fill = true, order = 1 }
+            };
+
+            var annotationList = new List<object>
+            {
+                new { value = dispatch.PeakDemandBefore, color = "#1e3a5f",
+                      label = $"Peak Before: {dispatch.PeakDemandBefore:N0} kW" },
+                new { value = dispatch.PeakDemandAfter, color = "#5bade8",
+                      label = $"Peak After: {dispatch.PeakDemandAfter:N0} kW" }
+            };
+            if (dispatch.DemandTargetKw.HasValue)
+            {
+                annotationList.Add(new { value = dispatch.DemandTargetKw.Value, color = "#28a745",
+                      label = $"Target: {dispatch.DemandTargetKw.Value:N0} kW" } as object);
+            }
+            var annotations = annotationList.ToArray();
+
+            var chartData = new { labels, yAxisLabel = "Power (kW)", datasets, annotations };
+            await JS.InvokeVoidAsync("EssCharts.renderDispatchChart", "interval-chart", chartData);
+
+            // Battery + PV chart
+            if (_constraints != null && _constraints.BatteryEnergyCapacityKwh > 0)
+            {
+                var batteryData = new
+                {
+                    labels,
+                    batteryKw = dispatch.Points.Select(p => p.BatteryKw).ToArray(),
+                    socPercent = dispatch.Points.Select(p => p.SocPercent).ToArray(),
+                    pvKw = dispatch.Points.Select(p => p.PvKw).ToArray()
+                };
+                await JS.InvokeVoidAsync("EssCharts.renderBatteryChart", "battery-chart", batteryData);
+            }
+        }
+
+        _intervalLoading = false;
+        StateHasChanged();
+    }
+
+    private void OnCompareVersionChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var compareId) && compareId > 0)
+        {
+            Navigation.NavigateTo($"/project/{ProjectId}/compare/{compareId}/{VersionId}");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("EssCharts.destroyChart", "monthly-chart");
+            await JS.InvokeVoidAsync("EssCharts.destroyChart", "interval-chart");
+            await JS.InvokeVoidAsync("EssCharts.destroyChart", "battery-chart");
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+}
+

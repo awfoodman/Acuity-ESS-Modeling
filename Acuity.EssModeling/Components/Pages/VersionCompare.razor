@@ -1,0 +1,202 @@
+@page "/project/{ProjectId:int}/compare/{BaselineId:int}/{ComparisonId:int}"
+@using Acuity.EssModeling.Services
+@using Acuity.EssModeling.Data.Entities
+@inject ModelComparisonService ComparisonService
+@inject NavigationManager Navigation
+@rendermode InteractiveServer
+
+<PageTitle>Version Comparison — ESS Modeling</PageTitle>
+
+<div class="page-content">
+    @if (_comparison == null)
+    {
+        <div class="empty-state">
+            <div class="empty-state__icon"><i class="bi bi-hourglass-split"></i></div>
+            <div class="empty-state__text">Loading comparison...</div>
+        </div>
+    }
+    else if (_comparison.Error != null)
+    {
+        <div class="empty-state">
+            <div class="empty-state__icon"><i class="bi bi-exclamation-triangle"></i></div>
+            <div class="empty-state__text">@_comparison.Error</div>
+        </div>
+    }
+    else
+    {
+        <div style="margin-bottom: 1.5rem;">
+            <a href="/project/@ProjectId" style="color: var(--acuity-clean-green); text-decoration: none; font-size: 0.85rem;">
+                <i class="bi bi-arrow-left"></i> Back to Project
+            </a>
+        </div>
+
+        <div class="section-header">
+            <h2 style="font-size: 1.1rem; letter-spacing: 3px;">
+                v@(_comparison.BaselineVersion) vs v@(_comparison.ComparisonVersion)
+            </h2>
+        </div>
+
+        @* Delta KPIs *@
+        <div class="kpi-row">
+            <div class="kpi-card">
+                <div class="kpi-card__label">Total Savings Δ</div>
+                <div class="kpi-card__value" style="color: @(_comparison.TotalSavingsDelta >= 0 ? "var(--acuity-clean-green)" : "#ef4444");">
+                    @FormatDelta(_comparison.TotalSavingsDelta, "$")
+                </div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-card__label">Energy Savings Δ</div>
+                <div class="kpi-card__value" style="color: @(_comparison.EnergySavingsDelta >= 0 ? "var(--acuity-clean-green)" : "#ef4444");">
+                    @FormatDelta(_comparison.EnergySavingsDelta, "$")
+                </div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-card__label">Demand Savings Δ</div>
+                <div class="kpi-card__value" style="color: @(_comparison.DemandSavingsDelta >= 0 ? "var(--acuity-clean-green)" : "#ef4444");">
+                    @FormatDelta(_comparison.DemandSavingsDelta, "$")
+                </div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-card__label">ESS Discharge Δ</div>
+                <div class="kpi-card__value">
+                    @FormatDelta(_comparison.EssDischargeDelta / 1000, "") MWh
+                </div>
+            </div>
+        </div>
+
+        @* Winner Banner *@
+        @if (_comparison.TotalSavingsDelta != 0)
+        {
+            <div class="winner-banner">
+                <i class="bi bi-trophy-fill"></i>
+                <span>
+                    <strong>v@(_winnerVersion)</strong> — @_winnerLabel
+                    saves <strong>$@(Math.Abs(_comparison.TotalSavingsDelta).ToString("N0"))</strong> more
+                </span>
+            </div>
+        }
+        else
+        {
+            <div class="winner-banner" style="border-color: var(--acuity-text-muted); color: var(--acuity-text-muted);">
+                <i class="bi bi-dash-circle"></i>
+                <span>Both versions produce identical total savings.</span>
+            </div>
+        }
+
+        @* Side-by-Side *@
+        <div class="version-compare">
+            @* Baseline *@
+            <section class="card @(_isBaselineWinner ? "card--winner" : "")">
+                <header class="card-header">
+                    <h2>
+                        v@(_comparison.BaselineVersion) — @_comparison.BaselineLabel
+                        @if (_isBaselineWinner)
+                        {
+                            <i class="bi bi-trophy-fill" style="color: var(--acuity-clean-green); margin-left: 0.5rem; font-size: 0.85rem;"></i>
+                        }
+                    </h2>
+                </header>
+                <div class="card-body">
+                    @if (_comparison.BaselineResults != null)
+                    {
+                        <table class="data-table">
+                            <tbody>
+                                <tr><td>Total Savings</td><td class="number"><strong>$@(_comparison.BaselineResults.TotalSavings.ToString("N0"))</strong></td></tr>
+                                <tr><td>Energy Savings</td><td class="number">$@(_comparison.BaselineResults.TotalEnergySavings.ToString("N0"))</td></tr>
+                                <tr><td>Demand Savings</td><td class="number">$@(_comparison.BaselineResults.TotalDemandSavings.ToString("N0"))</td></tr>
+                                <tr style="border-top: 1px solid var(--acuity-border);">
+                                    <td style="color: var(--acuity-text-muted);">Energy Cost</td>
+                                    <td class="number" style="color: var(--acuity-text-muted);">$@(_comparison.BaselineResults.TotalEnergyCostAfter.ToString("N0"))</td>
+                                </tr>
+                                <tr>
+                                    <td style="color: var(--acuity-text-muted);">Demand Cost</td>
+                                    <td class="number" style="color: var(--acuity-text-muted);">$@(_comparison.BaselineResults.TotalDemandCostAfter.ToString("N0"))</td>
+                                </tr>
+                                <tr style="border-top: 1px solid var(--acuity-border);"><td>PV Generation</td><td class="number">@((_comparison.BaselineResults.PvGenerationKwh / 1000).ToString("N0")) MWh</td></tr>
+                                <tr><td>ESS Discharge</td><td class="number">@((_comparison.BaselineResults.EssDischargeKwh / 1000).ToString("N0")) MWh</td></tr>
+                                <tr><td>ESS Charge</td><td class="number">@((_comparison.BaselineResults.EssChargeKwh / 1000).ToString("N0")) MWh</td></tr>
+                            </tbody>
+                        </table>
+                    }
+                </div>
+            </section>
+
+            @* Comparison *@
+            <section class="card @(!_isBaselineWinner && _comparison.TotalSavingsDelta != 0 ? "card--winner" : "")">
+                <header class="card-header">
+                    <h2>
+                        v@(_comparison.ComparisonVersion) — @_comparison.ComparisonLabel
+                        @if (!_isBaselineWinner && _comparison.TotalSavingsDelta != 0)
+                        {
+                            <i class="bi bi-trophy-fill" style="color: var(--acuity-clean-green); margin-left: 0.5rem; font-size: 0.85rem;"></i>
+                        }
+                    </h2>
+                </header>
+                <div class="card-body">
+                    @if (_comparison.ComparisonResults != null)
+                    {
+                        <table class="data-table">
+                            <tbody>
+                                <tr><td>Total Savings</td><td class="number"><strong>$@(_comparison.ComparisonResults.TotalSavings.ToString("N0"))</strong></td></tr>
+                                <tr><td>Energy Savings</td><td class="number">$@(_comparison.ComparisonResults.TotalEnergySavings.ToString("N0"))</td></tr>
+                                <tr><td>Demand Savings</td><td class="number">$@(_comparison.ComparisonResults.TotalDemandSavings.ToString("N0"))</td></tr>
+                                <tr style="border-top: 1px solid var(--acuity-border);">
+                                    <td style="color: var(--acuity-text-muted);">Energy Cost</td>
+                                    <td class="number" style="color: var(--acuity-text-muted);">$@(_comparison.ComparisonResults.TotalEnergyCostAfter.ToString("N0"))</td>
+                                </tr>
+                                <tr>
+                                    <td style="color: var(--acuity-text-muted);">Demand Cost</td>
+                                    <td class="number" style="color: var(--acuity-text-muted);">$@(_comparison.ComparisonResults.TotalDemandCostAfter.ToString("N0"))</td>
+                                </tr>
+                                <tr style="border-top: 1px solid var(--acuity-border);"><td>PV Generation</td><td class="number">@((_comparison.ComparisonResults.PvGenerationKwh / 1000).ToString("N0")) MWh</td></tr>
+                                <tr><td>ESS Discharge</td><td class="number">@((_comparison.ComparisonResults.EssDischargeKwh / 1000).ToString("N0")) MWh</td></tr>
+                                <tr><td>ESS Charge</td><td class="number">@((_comparison.ComparisonResults.EssChargeKwh / 1000).ToString("N0")) MWh</td></tr>
+                            </tbody>
+                        </table>
+                    }
+                </div>
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int ProjectId { get; set; }
+    [Parameter] public int BaselineId { get; set; }
+    [Parameter] public int ComparisonId { get; set; }
+
+    private ComparisonResult? _comparison;
+    private bool _isBaselineWinner;
+    private int _winnerVersion;
+    private string _winnerLabel = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var baseline = await ComparisonService.GetVersionAsync(BaselineId);
+        var comparison = await ComparisonService.GetVersionAsync(ComparisonId);
+
+        if (baseline != null && comparison != null)
+        {
+            _comparison = ComparisonService.CompareVersions(baseline, comparison);
+
+            if (_comparison.Error == null)
+            {
+                // Delta = comparison - baseline. Positive means comparison is better.
+                _isBaselineWinner = _comparison.TotalSavingsDelta < 0;
+                _winnerVersion = _isBaselineWinner ? _comparison.BaselineVersion : _comparison.ComparisonVersion;
+                _winnerLabel = _isBaselineWinner ? _comparison.BaselineLabel : _comparison.ComparisonLabel;
+            }
+        }
+        else
+        {
+            _comparison = new ComparisonResult { Error = "One or both versions not found." };
+        }
+    }
+
+    private string FormatDelta(double value, string prefix = "")
+    {
+        var sign = value >= 0 ? "+" : "";
+        return $"{sign}{prefix}{value:N0}";
+    }
+}
+

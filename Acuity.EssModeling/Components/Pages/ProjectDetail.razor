@@ -1,0 +1,833 @@
+@page "/project/{ProjectId:int}"
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.SignalR.Client
+@using Acuity.EssModeling.Services
+@using Acuity.EssModeling.Data.Entities
+@inject ProjectService ProjectService
+@inject CsvImportService CsvImportService
+@inject OptimizationService OptimizationService
+@inject AiOptimizationService AiOptimizationService
+@inject AppConfigService AppConfigService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+@rendermode InteractiveServer
+
+<PageTitle>@(_project?.Name ?? "Project") — ESS Modeling</PageTitle>
+
+<div class="page-content">
+    @if (_project == null)
+    {
+        <div class="empty-state">
+            <div class="empty-state__icon"><i class="bi bi-hourglass-split"></i></div>
+            <div class="empty-state__text">Loading project...</div>
+        </div>
+    }
+    else
+    {
+        @* Breadcrumb *@
+        <div style="margin-bottom: 1.5rem;">
+            <a href="/" style="color: var(--acuity-clean-green); text-decoration: none; font-size: 0.85rem;">
+                <i class="bi bi-arrow-left"></i> Back to Projects
+            </a>
+        </div>
+
+        <div class="section-header">
+            <div>
+                <h2 style="font-size: 1.25rem; letter-spacing: 3px;">@_project.Name</h2>
+                @if (!string.IsNullOrWhiteSpace(_project.Description))
+                {
+                    <div style="color: var(--acuity-text-muted); font-size: 0.85rem; margin-top: 0.25rem;">@_project.Description</div>
+                }
+            </div>
+            <div class="quick-actions">
+                <button class="btn-acuity danger" @onclick="DeleteProject">
+                    <i class="bi bi-trash3"></i> Delete
+                </button>
+            </div>
+        </div>
+
+        @* Microgrid Config — KPI View + Edit Form *@
+        @if (_project.MicrogridConfig != null)
+        {
+            var cfg = _project.MicrogridConfig;
+            @if (!_isEditingConfig)
+            {
+                <div class="kpi-row">
+                    <div class="kpi-card">
+                        <div class="kpi-card__label"><i class="bi bi-sun"></i> Solar PV (DC)</div>
+                        <div class="kpi-card__value green">@cfg.SolarCapacityKwDc.ToString("N0") <span style="font-size: 0.9rem; font-weight: 400;">kW</span></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-card__label"><i class="bi bi-battery-charging"></i> ESS Energy</div>
+                        <div class="kpi-card__value blue">@cfg.BatteryEnergyCapacityKwh.ToString("N0") <span style="font-size: 0.9rem; font-weight: 400;">kWh</span></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-card__label"><i class="bi bi-lightning-charge"></i> ESS Power</div>
+                        <div class="kpi-card__value orange">@cfg.BatteryMaxDischargePowerKw.ToString("N0") <span style="font-size: 0.9rem; font-weight: 400;">kW</span></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-card__label"><i class="bi bi-shield-check"></i> Non-Export</div>
+                        <div class="kpi-card__value" style="color: @(cfg.NonExportRule ? "var(--acuity-clean-green)" : "var(--acuity-text-muted)");">
+                            @(cfg.NonExportRule ? "Enabled" : "Disabled")
+                        </div>
+                    </div>
+                    <div style="display: flex; align-items: center; margin-left: auto;">
+                        <button class="btn-acuity btn-sm" @onclick="StartEditConfig">
+                            <i class="bi bi-pencil"></i> Edit
+                        </button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <section class="card config-edit-card">
+                    <header class="card-header">
+                        <h2><i class="bi bi-gear"></i> System Configuration</h2>
+                    </header>
+                    <div class="card-body">
+                        <div class="config-form">
+                            <div class="config-form__group">
+                                <h3><i class="bi bi-sun"></i> Solar PV</h3>
+                                <div class="config-form__fields">
+                                    <div class="config-form__field">
+                                        <label>DC Capacity (kW)</label>
+                                        <input type="number" class="text-input" step="0.1" @bind="_cfgSolarDc" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>AC Capacity (kW)</label>
+                                        <input type="number" class="text-input" step="0.1" @bind="_cfgSolarAc" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Degradation (%/yr)</label>
+                                        <input type="number" class="text-input" step="0.001" @bind="_cfgSolarDegradation" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Tilt (°)</label>
+                                        <input type="number" class="text-input" step="0.1" @bind="_cfgSolarTilt" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Azimuth (°)</label>
+                                        <input type="number" class="text-input" step="0.1" @bind="_cfgSolarAzimuth" />
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="config-form__group">
+                                <h3><i class="bi bi-battery-charging"></i> Battery / ESS</h3>
+                                <div class="config-form__fields">
+                                    <div class="config-form__field">
+                                        <label>Energy Capacity (kWh)</label>
+                                        <input type="number" class="text-input" step="0.1" @bind="_cfgBatteryCapacity" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Max Discharge (kW)</label>
+                                        <input type="number" class="text-input" step="0.1" @bind="_cfgBatteryMaxDischarge" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Max Charge (kW)</label>
+                                        <input type="number" class="text-input" step="0.1" @bind="_cfgBatteryMaxCharge" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Efficiency (%)</label>
+                                        <input type="number" class="text-input" step="0.01" @bind="_cfgBatteryEfficiency" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Degradation (%/yr)</label>
+                                        <input type="number" class="text-input" step="0.001" @bind="_cfgBatteryDegradation" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Min SOC (%)</label>
+                                        <input type="number" class="text-input" step="0.01" @bind="_cfgMinSoc" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Max SOC (%)</label>
+                                        <input type="number" class="text-input" step="0.01" @bind="_cfgMaxSoc" />
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="config-form__group">
+                                <h3><i class="bi bi-shield-check"></i> Grid Rules</h3>
+                                <div class="config-form__fields">
+                                    <div class="config-form__field" style="flex-direction: row; align-items: center; gap: 0.5rem;">
+                                        <input type="checkbox" id="non-export" @bind="_cfgNonExport" />
+                                        <label for="non-export" style="margin: 0;">Non-Export Rule</label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="config-form__actions">
+                            <button class="btn-acuity primary" @onclick="SaveConfig">Save Configuration</button>
+                            <button class="btn-acuity" @onclick="CancelConfigEdit">Cancel</button>
+                        </div>
+                    </div>
+                </section>
+            }
+        }
+
+        <div class="detail-layout">
+            @* Left Column: Upload + Datasets *@
+            <div>
+                <section class="card" style="margin-bottom: 1.5rem;">
+                    <header class="card-header"><h2>Interval Data</h2></header>
+                    <div class="card-body">
+                        @if (!_isUploading)
+                        {
+                            <div class="upload-zone" style="position: relative;">
+                                <InputFile OnChange="HandleFileUpload" accept=".csv"
+                                           style="position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:2;" />
+                                <div class="upload-zone__icon"><i class="bi bi-cloud-upload"></i></div>
+                                <div class="upload-zone__text">
+                                    <strong>Click to upload</strong> an ETB Output CSV file<br/>
+                                    <span style="font-size: 0.8rem;">15-minute interval data with load, PV, and battery columns</span>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="optimization-progress">
+                                <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                                    <span>Importing data...</span>
+                                    <span style="color: var(--acuity-text-muted);">@_uploadFileName</span>
+                                </div>
+                                <div class="progress-bar-container">
+                                    <div class="progress-bar-fill" style="width: 100%; animation: pulse 1.5s infinite;"></div>
+                                </div>
+                            </div>
+                        }
+
+                        @if (_uploadResult != null)
+                        {
+                            @if (_uploadResult.Success)
+                            {
+                                <div class="alert alert-success" style="margin-top: 1rem;">
+                                    <i class="bi bi-check-circle"></i>
+                                    Imported <strong>@_uploadResult.RecordCount.ToString("N0")</strong> records
+                                    (@_uploadResult.StartDate.ToString("MMM d") — @_uploadResult.EndDate.ToString("MMM d, yyyy"))
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="alert alert-error" style="margin-top: 1rem;">
+                                    <i class="bi bi-exclamation-triangle"></i> @_uploadResult.Error
+                                </div>
+                            }
+                            @foreach (var warning in _uploadResult.Warnings)
+                            {
+                                <div class="alert" style="margin-top: 0.5rem; background: rgba(255,193,7,0.1); color: #ffc107;">
+                                    <i class="bi bi-exclamation-triangle"></i> @warning
+                                </div>
+                            }
+                        }
+
+                        @if (_project.Datasets?.Count > 0)
+                        {
+                            @foreach (var ds in _project.Datasets)
+                            {
+                                <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--acuity-border);">
+                                    <span>
+                                        <i class="bi bi-file-earmark-bar-graph" style="margin-right: 0.35rem; color: var(--acuity-primary);"></i>
+                                        @ds.FileName
+                                    </span>
+                                    <button class="btn-danger" @onclick="async () => await DeleteDataset(ds.Id)">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </div>
+                            }
+                        }
+                    </div>
+                </section>
+            </div>
+
+            @* Right Column: Model Versions *@
+            <div>
+                <section class="card" style="margin-bottom: 1.5rem;">
+                    <header class="card-header">
+                        <h2>Model Versions</h2>
+                        @if (_project.Datasets?.Count > 0 && !_showConstraintsForm)
+                        {
+                            <button class="btn-acuity primary btn-sm" @onclick="ShowConstraintsForm"
+                                    disabled="@_isOptimizing">
+                                <i class="bi bi-play-fill"></i> Run Optimization
+                            </button>
+                        }
+                    </header>
+                    <div class="card-body">
+                        @if (_showConstraintsForm && !_isOptimizing)
+                        {
+                            <div class="constraints-form">
+                                <h3 style="font-size: 0.85rem; letter-spacing: 2px; margin-bottom: 1rem; color: var(--acuity-text-muted);">OPTIMIZATION CONSTRAINTS</h3>
+                                <div class="config-form__fields">
+                                    <div class="config-form__field">
+                                        <label>Label</label>
+                                        <input type="text" class="text-input" @bind="_optLabel" placeholder="e.g. Peak Shaving Test" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Max Discharge (kW)</label>
+                                        <input type="number" class="text-input" step="0.1" @bind="_optMaxDischarge" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Max Charge (kW)</label>
+                                        <input type="number" class="text-input" step="0.1" @bind="_optMaxCharge" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Energy Capacity (kWh)</label>
+                                        <input type="number" class="text-input" step="0.1" @bind="_optCapacity" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Efficiency (%)</label>
+                                        <input type="number" class="text-input" step="0.01" @bind="_optEfficiency" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Min SOC (%)</label>
+                                        <input type="number" class="text-input" step="0.01" @bind="_optMinSoc" />
+                                    </div>
+                                    <div class="config-form__field">
+                                        <label>Max SOC (%)</label>
+                                        <input type="number" class="text-input" step="0.01" @bind="_optMaxSoc" />
+                                    </div>
+                                    <div class="config-form__field" style="flex-direction: row; align-items: center; gap: 0.5rem;">
+                                        <input type="checkbox" id="opt-non-export" @bind="_optNonExport" />
+                                        <label for="opt-non-export" style="margin: 0;">Non-Export Rule</label>
+                                    </div>
+                                </div>
+
+                                @if (_aiConfigured)
+                                {
+                                    <div class="ai-toggle" style="margin-top: 1rem;">
+                                        <div style="display: flex; align-items: center; gap: 0.75rem;">
+                                            <label class="toggle-switch">
+                                                <input type="checkbox" @bind="_aiOptimize" />
+                                                <span class="toggle-slider"></span>
+                                            </label>
+                                            <div>
+                                                <div style="font-weight: 600; font-size: 0.85rem;">
+                                                    <i class="bi bi-stars" style="color: var(--acuity-purple);"></i> AI-Assisted Optimization
+                                                </div>
+                                                <div style="font-size: 0.75rem; color: var(--acuity-text-muted);">
+                                                    AI will iteratively test up to 10 parameter configurations to maximize savings
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+
+                                <h3 style="font-size: 0.85rem; letter-spacing: 2px; margin: 1.5rem 0 0.75rem; color: var(--acuity-text-muted); display: flex; justify-content: space-between; align-items: center;">
+                                    MONTHLY DEMAND TARGETS (kW)
+                                    <button class="btn-acuity btn-sm" @onclick="SuggestDemandTargets" disabled="@_isSuggesting" style="font-size: 0.75rem;">
+                                        @if (_isSuggesting)
+                                        {
+                                            <i class="bi bi-hourglass-split"></i> <span>Calculating...</span>
+                                        }
+                                        else
+                                        {
+                                            <i class="bi bi-magic"></i> <span>Suggest Targets</span>
+                                        }
+                                    </button>
+                                </h3>
+                                <div class="config-form__fields" style="grid-template-columns: repeat(4, 1fr);">
+                                    @for (int m = 0; m < 12; m++)
+                                    {
+                                        var idx = m;
+                                        <div class="config-form__field">
+                                            <label>@(new DateTime(2025, idx + 1, 1).ToString("MMM"))</label>
+                                            <input type="number" class="text-input" step="1"
+                                                   @bind="_optDemandTargetValues[idx]" />
+                                        </div>
+                                    }
+                                </div>
+
+                                <div class="config-form__actions" style="margin-top: 1rem;">
+                                    <button class="btn-acuity primary" @onclick="RunOptimization">
+                                        <i class="bi bi-play-fill"></i> Start Optimization
+                                    </button>
+                                    <button class="btn-acuity" @onclick="CancelConstraintsForm">Cancel</button>
+                                </div>
+                            </div>
+                        }
+                        else if (_isOptimizing)
+                        {
+                            <div class="optimization-progress">
+                                <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                                    <span>Optimizing...</span>
+                                    <span style="color: var(--acuity-text-muted);">@_optimizationMonth</span>
+                                </div>
+                                <div class="progress-bar-container">
+                                    <div class="progress-bar-fill" style="width: @(_optimizationPercent)%;"></div>
+                                </div>
+                                <div style="text-align: right; font-size: 0.8rem; color: var(--acuity-text-muted);">
+                                    @_optimizationPercent%
+                                </div>
+                            </div>
+                        }
+
+                        @if (_project.ModelVersions?.Count > 0)
+                        {
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Version</th>
+                                        <th>Label</th>
+                                        <th>Savings</th>
+                                        <th>Annual Cost</th>
+                                        <th>Status</th>
+                                        <th>Created</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var version in _project.ModelVersions!)
+                                    {
+                                        var hasSavings = _versionSavings.TryGetValue(version.Id, out var savings);
+                                        var isWinner = version.Id == _bestVersionId && _versionSavings.Count > 1;
+                                        <tr>
+                                            <td><strong>v@(version.VersionNumber)</strong></td>
+                                            <td>@version.Label</td>
+                                            <td>
+                                                @if (hasSavings)
+                                                {
+                                                    <span style="color: var(--acuity-clean-green); font-weight: 600;">
+                                                        $@savings.ToString("N0")
+                                                    </span>
+                                                    @if (isWinner)
+                                                    {
+                                                        <span style="margin-left: 0.4rem; font-size: 0.7rem; background: rgba(0,177,118,0.15); color: var(--acuity-clean-green); padding: 0.15rem 0.5rem; border-radius: 10px; font-weight: 600;">
+                                                            🏆 Best
+                                                        </span>
+                                                    }
+                                                }
+                                                else
+                                                {
+                                                    <span style="color: var(--acuity-text-muted);">—</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (_versionCosts.TryGetValue(version.Id, out var annualCost))
+                                                {
+                                                    <span style="font-weight: 600;">$@annualCost.ToString("N0")</span>
+                                                }
+                                                else
+                                                {
+                                                    <span style="color: var(--acuity-text-muted);">—</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                <span class="status-badge status-badge--@version.Status.ToString().ToLower()">
+                                                    @version.Status
+                                                </span>
+                                            </td>
+                                            <td>@version.CreatedUtc.ToString("MMM d, HH:mm")</td>
+                                            <td>
+                                                @if (version.Status == ModelStatus.Complete && version.ResultJson != null)
+                                                {
+                                                    <a href="/project/@_project.Id/results/@version.Id"
+                                                       class="btn-acuity btn-sm" style="margin-right: 0.35rem;">
+                                                        <i class="bi bi-bar-chart"></i> View
+                                                    </a>
+                                                }
+                                                <button class="btn-danger" @onclick="async () => await DeleteVersion(version.Id)">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                        else
+                        {
+                            <div class="empty-state" style="padding: 2rem;">
+                                <div class="empty-state__icon"><i class="bi bi-layers"></i></div>
+                                <div class="empty-state__text">Upload interval data to create baseline (v0) and run optimization models.</div>
+                            </div>
+                        }
+                    </div>
+                </section>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int ProjectId { get; set; }
+
+    private Project? _project;
+    private bool _isUploading;
+    private bool _isOptimizing;
+    private string _uploadFileName = "";
+    private CsvImportResult? _uploadResult;
+    private int _optimizationPercent;
+    private string _optimizationMonth = "";
+    private HubConnection? _hubConnection;
+
+    // Config editing state
+    private bool _isEditingConfig;
+    private double _cfgSolarDc, _cfgSolarAc, _cfgSolarDegradation, _cfgSolarTilt, _cfgSolarAzimuth;
+    private double _cfgBatteryCapacity, _cfgBatteryMaxDischarge, _cfgBatteryMaxCharge;
+    private double _cfgBatteryEfficiency, _cfgBatteryDegradation, _cfgMinSoc, _cfgMaxSoc;
+    private bool _cfgNonExport;
+
+    // Optimization constraints form state
+    private bool _showConstraintsForm;
+    private string _optLabel = "";
+    private double _optMaxDischarge, _optMaxCharge, _optCapacity, _optEfficiency, _optMinSoc, _optMaxSoc;
+    private bool _optNonExport;
+    private bool _isSuggesting;
+    private double?[] _optDemandTargetValues = new double?[12];
+    private bool _aiOptimize;
+    private bool _aiConfigured;
+    private Dictionary<int, double> _versionSavings = new();
+    private Dictionary<int, double> _versionCosts = new();
+    private int _bestVersionId = -1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProject();
+        await SetupSignalR();
+
+        // Check if AI provider is configured
+        var appConfig = await AppConfigService.LoadAsync();
+        _aiConfigured = appConfig.SelectedProvider == "openai"
+            ? !string.IsNullOrWhiteSpace(appConfig.OpenAiApiKey)
+            : !string.IsNullOrWhiteSpace(appConfig.GeminiApiKey);
+    }
+
+    private async Task LoadProject()
+    {
+        _project = await ProjectService.GetByIdAsync(ProjectId);
+        ComputeVersionSavings();
+    }
+
+    private void ComputeVersionSavings()
+    {
+        _versionSavings = new Dictionary<int, double>();
+        _versionCosts = new Dictionary<int, double>();
+        _bestVersionId = -1;
+
+        if (_project?.ModelVersions == null) return;
+
+        foreach (var v in _project.ModelVersions)
+        {
+            if (v.Status == ModelStatus.Complete && v.ResultJson != null)
+            {
+                var results = OptimizationResults.FromJson(v.ResultJson);
+                if (results != null)
+                {
+                    _versionSavings[v.Id] = results.TotalSavings;
+                    _versionCosts[v.Id] = results.TotalEnergyCostAfter + results.TotalDemandCostAfter;
+                }
+            }
+        }
+
+        if (_versionCosts.Count > 0)
+            _bestVersionId = _versionCosts.OrderBy(kv => kv.Value).First().Key;
+    }
+
+    private async Task SetupSignalR()
+    {
+        _hubConnection = new HubConnectionBuilder()
+            .WithUrl(Navigation.ToAbsoluteUri("/hubs/optimization"))
+            .WithAutomaticReconnect()
+            .Build();
+
+        _hubConnection.ServerTimeout = TimeSpan.FromSeconds(120);
+        _hubConnection.KeepAliveInterval = TimeSpan.FromSeconds(15);
+
+        _hubConnection.On<object>("OptimizationProgress", async (data) =>
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(data);
+            var doc = System.Text.Json.JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("percent", out var pctEl))
+                _optimizationPercent = pctEl.GetInt32();
+            if (doc.RootElement.TryGetProperty("month", out var monthEl))
+                _optimizationMonth = monthEl.GetString() ?? "";
+            await InvokeAsync(StateHasChanged);
+        });
+
+        _hubConnection.On<object>("OptimizationComplete", async (data) =>
+        {
+            _isOptimizing = false;
+            _optimizationPercent = 100;
+            await LoadProject();
+            await InvokeAsync(StateHasChanged);
+        });
+
+        _hubConnection.On<object>("OptimizationError", async (data) =>
+        {
+            _isOptimizing = false;
+            await LoadProject();
+            await InvokeAsync(StateHasChanged);
+        });
+
+        await _hubConnection.StartAsync();
+        await _hubConnection.InvokeAsync("JoinProject", ProjectId.ToString());
+    }
+
+
+    private async Task DeleteDataset(int datasetId)
+    {
+        try
+        {
+            await ProjectService.DeleteDatasetAsync(datasetId);
+            _project = await ProjectService.GetByIdAsync(ProjectId);
+            ComputeVersionSavings();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"DeleteDataset error: {ex.Message}");
+        }
+    }
+
+    private async Task DeleteVersion(int versionId)
+    {
+        try
+        {
+            await ProjectService.DeleteModelVersionAsync(versionId);
+            _project = await ProjectService.GetByIdAsync(ProjectId);
+            ComputeVersionSavings();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"DeleteVersion error: {ex.Message}");
+        }
+    }
+
+    private async Task HandleFileUpload(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file == null) return;
+
+        // Buffer file data BEFORE re-rendering — InputFile must stay in DOM during read
+        using var ms = new MemoryStream();
+        try
+        {
+            await using var stream = file.OpenReadStream(maxAllowedSize: 50 * 1024 * 1024);
+            await stream.CopyToAsync(ms);
+            ms.Position = 0;
+        }
+        catch (Exception ex)
+        {
+            _uploadResult = new CsvImportResult { Error = $"Upload failed: {ex.Message}" };
+            return;
+        }
+
+        // Now safe to re-render (file data is in memory)
+        _isUploading = true;
+        _uploadResult = null;
+        _uploadFileName = file.Name;
+        StateHasChanged();
+
+        try
+        {
+            _uploadResult = await CsvImportService.ImportAsync(ProjectId, file.Name, ms);
+            await LoadProject();
+        }
+        catch (Exception ex)
+        {
+            _uploadResult = new CsvImportResult { Error = $"Upload failed: {ex.Message}" };
+        }
+        finally
+        {
+            _isUploading = false;
+        }
+    }
+
+    private void StartEditConfig()
+    {
+        if (_project?.MicrogridConfig == null) return;
+        var cfg = _project.MicrogridConfig;
+        _cfgSolarDc = cfg.SolarCapacityKwDc;
+        _cfgSolarAc = cfg.SolarCapacityKwAc;
+        _cfgSolarDegradation = cfg.SolarDegradationRate;
+        _cfgSolarTilt = cfg.SolarTilt;
+        _cfgSolarAzimuth = cfg.SolarAzimuth;
+        _cfgBatteryCapacity = cfg.BatteryEnergyCapacityKwh;
+        _cfgBatteryMaxDischarge = cfg.BatteryMaxDischargePowerKw;
+        _cfgBatteryMaxCharge = cfg.BatteryMaxChargePowerKw;
+        _cfgBatteryEfficiency = cfg.BatteryEfficiency;
+        _cfgBatteryDegradation = cfg.BatteryDegradationRate;
+        _cfgMinSoc = cfg.BatteryMinSoc;
+        _cfgMaxSoc = cfg.BatteryMaxSoc;
+        _cfgNonExport = cfg.NonExportRule;
+        _isEditingConfig = true;
+    }
+
+    private async Task SaveConfig()
+    {
+        if (_project?.MicrogridConfig == null) return;
+        var cfg = _project.MicrogridConfig;
+        cfg.SolarCapacityKwDc = _cfgSolarDc;
+        cfg.SolarCapacityKwAc = _cfgSolarAc;
+        cfg.SolarDegradationRate = _cfgSolarDegradation;
+        cfg.SolarTilt = _cfgSolarTilt;
+        cfg.SolarAzimuth = _cfgSolarAzimuth;
+        cfg.BatteryEnergyCapacityKwh = _cfgBatteryCapacity;
+        cfg.BatteryMaxDischargePowerKw = _cfgBatteryMaxDischarge;
+        cfg.BatteryMaxChargePowerKw = _cfgBatteryMaxCharge;
+        cfg.BatteryEfficiency = _cfgBatteryEfficiency;
+        cfg.BatteryDegradationRate = _cfgBatteryDegradation;
+        cfg.BatteryMinSoc = _cfgMinSoc;
+        cfg.BatteryMaxSoc = _cfgMaxSoc;
+        cfg.NonExportRule = _cfgNonExport;
+        await ProjectService.SaveMicrogridConfigAsync(cfg);
+        await LoadProject();
+        _isEditingConfig = false;
+    }
+
+    private void CancelConfigEdit() => _isEditingConfig = false;
+
+    private void ShowConstraintsForm()
+    {
+        if (_project?.MicrogridConfig == null) return;
+        var cfg = _project.MicrogridConfig;
+        var nextVersion = (_project.ModelVersions?.Max(v => (int?)v.VersionNumber) ?? 0) + 1;
+        _optLabel = $"Optimization v{nextVersion}";
+
+        // Try to copy from previous optimization, fall back to microgrid config
+        var lastOptVersion = _project.ModelVersions?
+            .Where(v => v.Status == ModelStatus.Complete && !string.IsNullOrEmpty(v.ConstraintJson))
+            .OrderByDescending(v => v.VersionNumber)
+            .FirstOrDefault();
+
+        var prevConstraints = lastOptVersion != null
+            ? OptimizationConstraints.FromJson(lastOptVersion.ConstraintJson)
+            : null;
+
+        if (prevConstraints != null)
+        {
+            _optMaxDischarge = prevConstraints.BatteryMaxDischargePowerKw;
+            _optMaxCharge = prevConstraints.BatteryMaxChargePowerKw;
+            _optCapacity = prevConstraints.BatteryEnergyCapacityKwh;
+            _optEfficiency = prevConstraints.BatteryEfficiency;
+            _optMinSoc = prevConstraints.MinSoc;
+            _optMaxSoc = prevConstraints.MaxSoc;
+            _optNonExport = prevConstraints.NonExportRule;
+            _optDemandTargetValues = new double?[12];
+            if (prevConstraints.MonthlyDemandTargetsKw != null)
+            {
+                foreach (var kv in prevConstraints.MonthlyDemandTargetsKw)
+                    _optDemandTargetValues[kv.Key - 1] = kv.Value;
+            }
+        }
+        else
+        {
+            _optMaxDischarge = cfg.BatteryMaxDischargePowerKw;
+            _optMaxCharge = cfg.BatteryMaxChargePowerKw;
+            _optCapacity = cfg.BatteryEnergyCapacityKwh;
+            _optEfficiency = cfg.BatteryEfficiency;
+            _optMinSoc = cfg.BatteryMinSoc;
+            _optMaxSoc = cfg.BatteryMaxSoc;
+            _optNonExport = cfg.NonExportRule;
+            _optDemandTargetValues = new double?[12];
+        }
+
+        _showConstraintsForm = true;
+    }
+
+    private async Task SuggestDemandTargets()
+    {
+        _isSuggesting = true;
+        StateHasChanged();
+
+        try
+        {
+            var constraints = new OptimizationConstraints
+            {
+                BatteryMaxDischargePowerKw = _optMaxDischarge,
+                BatteryMaxChargePowerKw = _optMaxCharge,
+                BatteryEnergyCapacityKwh = _optCapacity,
+                BatteryEfficiency = _optEfficiency,
+                MinSoc = _optMinSoc,
+                MaxSoc = _optMaxSoc,
+                NonExportRule = _optNonExport
+            };
+
+            var targets = await OptimizationService.SuggestDemandTargetsAsync(ProjectId, constraints);
+            _optDemandTargetValues = new double?[12];
+            foreach (var kv in targets)
+                _optDemandTargetValues[kv.Key - 1] = kv.Value;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Suggest targets failed: {ex.Message}");
+        }
+        finally
+        {
+            _isSuggesting = false;
+            StateHasChanged();
+        }
+    }
+
+    private Dictionary<int, double>? BuildDemandTargetsDictionary()
+    {
+        var dict = new Dictionary<int, double>();
+        for (int i = 0; i < 12; i++)
+        {
+            if (_optDemandTargetValues[i].HasValue && _optDemandTargetValues[i]!.Value > 0)
+                dict[i + 1] = _optDemandTargetValues[i]!.Value;
+        }
+        return dict.Count > 0 ? dict : null;
+    }
+
+    private void CancelConstraintsForm() => _showConstraintsForm = false;
+
+    private async Task RunOptimization()
+    {
+        if (_project?.Datasets == null || _project.Datasets.Count == 0) return;
+
+        _showConstraintsForm = false;
+        _isOptimizing = true;
+        _optimizationPercent = 0;
+        _optimizationMonth = _aiOptimize ? "Starting AI optimization..." : "Initializing...";
+        StateHasChanged();
+
+        var constraints = new OptimizationConstraints
+        {
+            BatteryMaxDischargePowerKw = _optMaxDischarge,
+            BatteryMaxChargePowerKw = _optMaxCharge,
+            BatteryEnergyCapacityKwh = _optCapacity,
+            BatteryEfficiency = _optEfficiency,
+            MinSoc = _optMinSoc,
+            MaxSoc = _optMaxSoc,
+            NonExportRule = _optNonExport,
+            MonthlyDemandTargetsKw = BuildDemandTargetsDictionary()
+        };
+
+        var datasetId = _project.Datasets.OrderByDescending(d => d.UploadedUtc).First().Id;
+
+        try
+        {
+            if (_aiOptimize)
+            {
+                await AiOptimizationService.RunAiOptimizationAsync(
+                    ProjectId, datasetId, constraints, _optLabel);
+            }
+            else
+            {
+                await OptimizationService.RunOptimizationAsync(
+                    ProjectId, datasetId, constraints, _optLabel);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Optimization failed: {ex.Message}");
+            _isOptimizing = false;
+            await LoadProject();
+        }
+    }
+
+    private async Task DeleteProject()
+    {
+        await ProjectService.DeleteAsync(ProjectId);
+        Navigation.NavigateTo("/");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_hubConnection != null)
+        {
+            await _hubConnection.DisposeAsync();
+        }
+    }
+}

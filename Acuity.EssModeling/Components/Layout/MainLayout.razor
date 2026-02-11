@@ -1,0 +1,43 @@
+﻿@inherits LayoutComponentBase
+@using System.Reflection
+
+<div class="acuity-shell">
+    <header class="acuity-header">
+        <div class="acuity-header__brand">
+            <img src="img/logo-acuity_wht.svg" alt="Acuity Logo" class="acuity-header__logo" />
+            <div class="acuity-header__copy">
+                <h1 class="acuity-header__title">ESS Modeling</h1>
+                <div class="acuity-header__version">
+                    Version @_displayVersion
+                </div>
+            </div>
+        </div>
+        <div class="acuity-header__divider"></div>
+    </header>
+
+    <main class="acuity-main">
+        @Body
+    </main>
+
+    <footer class="acuity-footer">
+        <span>&copy; @DateTime.UtcNow.Year Aderis Energy. All rights reserved.</span>
+    </footer>
+</div>
+
+@code {
+    private string _displayVersion = "...";
+
+    protected override void OnInitialized()
+    {
+        try
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            var attr = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+            _displayVersion = attr?.InformationalVersion?.Split('+')[0] ?? "0.1.0";
+        }
+        catch
+        {
+            _displayVersion = "0.1.0";
+        }
+    }
+}

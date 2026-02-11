@@ -1,0 +1,7 @@
+{
+  "SelectedProvider": "openai",
+  "OpenAiApiKeyEncrypted": "JmAqLepYK/vdwtSVPzjwzlO3vQQZ0rGHhGtT8\u002BghW2A3hM3hvt7/Q3DVGP9jaoE3cNXS77mdWAxtoP48azerxsgTYFAHHvqeLo/95GpMw6yAaGglLLmVCciB54Gv\u002BBffFxDjuGafNRNO6MjQA9spJQJWKyDPKQrA5LSTVQzJqK42FmTYdEuPD3JOPiytge2znhgTaLrqYjWiPEOJyVZOtqPHGHHpKimOd4NGo5m9o1uSEjph8VIYlW19F08TFbC2",
+  "OpenAiModel": "gpt-4o",
+  "GeminiApiKeyEncrypted": null,
+  "GeminiModel": "gemini-2.0-flash"
+}

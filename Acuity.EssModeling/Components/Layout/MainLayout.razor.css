@@ -1,0 +1,18 @@
+.acuity-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+.acuity-main {
+    flex: 1;
+    padding: 2rem 2.5rem;
+}
+
+.acuity-footer {
+    padding: 1rem 2.5rem;
+    text-align: center;
+    font-size: 0.75rem;
+    color: var(--acuity-text-muted);
+    border-top: 1px solid var(--acuity-border);
+}

@@ -1,0 +1,344 @@
+@page "/settings"
+@using Acuity.EssModeling.Services
+@inject AppConfigService ConfigService
+@inject NavigationManager Navigation
+@rendermode InteractiveServer
+
+<PageTitle>Settings – ESS Modeling</PageTitle>
+
+<div class="page-content">
+    <div class="section-header">
+        <h2><i class="bi bi-gear"></i> AI Provider Settings</h2>
+        <div class="quick-actions">
+            <button class="btn-acuity" @onclick="GoHome">
+                <i class="bi bi-arrow-left"></i> Back to Dashboard
+            </button>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="empty-state">
+            <div class="empty-state__icon"><i class="bi bi-hourglass-split"></i></div>
+            <div class="empty-state__text">Loading configuration...</div>
+        </div>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(_saveMessage))
+        {
+            <div class="save-banner @(_saveSuccess ? "save-banner--success" : "save-banner--error")">
+                <i class="bi @(_saveSuccess ? "bi-check-circle-fill" : "bi-x-circle-fill")"></i>
+                @_saveMessage
+            </div>
+        }
+
+        @* ── Provider Toggle ── *@
+        <div class="provider-toggle">
+            <button class="provider-toggle__btn @(_config.SelectedProvider == "openai" ? "provider-toggle__btn--active" : "")"
+                    @onclick='() => _config.SelectedProvider = "openai"'>
+                <i class="bi bi-robot"></i>
+                <span>OpenAI</span>
+            </button>
+            <button class="provider-toggle__btn @(_config.SelectedProvider == "gemini" ? "provider-toggle__btn--active" : "")"
+                    @onclick='() => _config.SelectedProvider = "gemini"'>
+                <i class="bi bi-stars"></i>
+                <span>Google Gemini</span>
+            </button>
+        </div>
+
+        @* ── Provider Config Card ── *@
+        <section class="card" style="max-width: 560px;">
+            <header class="card-header">
+                @if (_config.SelectedProvider == "openai")
+                {
+                    <h2><i class="bi bi-robot" style="margin-right: 0.5rem;"></i> OpenAI Configuration</h2>
+                }
+                else
+                {
+                    <h2><i class="bi bi-stars" style="margin-right: 0.5rem;"></i> Google Gemini Configuration</h2>
+                }
+                <span class="status-badge @(IsCurrentProviderConfigured ? "status-badge--active" : "status-badge--inactive")">
+                    @(IsCurrentProviderConfigured ? "Configured" : "Not Configured")
+                </span>
+            </header>
+            <div class="card-body">
+                <div class="config-form__fields">
+                    <div class="config-form__field">
+                        <label>API Key</label>
+                        <div class="input-with-toggle">
+                            @if (_config.SelectedProvider == "openai")
+                            {
+                                <input type="@(_showKey ? "text" : "password")" class="text-input"
+                                       @bind="_config.OpenAiApiKey" placeholder="sk-..." />
+                            }
+                            else
+                            {
+                                <input type="@(_showKey ? "text" : "password")" class="text-input"
+                                       @bind="_config.GeminiApiKey" placeholder="AIza..." />
+                            }
+                            <button class="btn-icon" @onclick="() => _showKey = !_showKey"
+                                    title="@(_showKey ? "Hide" : "Show")">
+                                <i class="bi @(_showKey ? "bi-eye-slash" : "bi-eye")"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="config-form__field">
+                        <label>Model</label>
+                        @if (_config.SelectedProvider == "openai")
+                        {
+                            <select class="text-input" @bind="_config.OpenAiModel">
+                                <option value="gpt-4o">gpt-4o</option>
+                                <option value="gpt-4o-mini">gpt-4o-mini</option>
+                                <option value="gpt-4-turbo">gpt-4-turbo</option>
+                                <option value="o1">o1</option>
+                                <option value="o1-mini">o1-mini</option>
+                                <option value="o3-mini">o3-mini</option>
+                            </select>
+                        }
+                        else
+                        {
+                            <select class="text-input" @bind="_config.GeminiModel">
+                                <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                                <option value="gemini-2.0-flash-lite">gemini-2.0-flash-lite</option>
+                                <option value="gemini-1.5-pro">gemini-1.5-pro</option>
+                                <option value="gemini-1.5-flash">gemini-1.5-flash</option>
+                            </select>
+                        }
+                    </div>
+                </div>
+
+                <div class="config-form__actions" style="margin-top: 1rem;">
+                    <button class="btn-acuity btn-sm" @onclick="TestConnection"
+                            disabled="@(_testing || !IsCurrentProviderConfigured)">
+                        @if (_testing)
+                        {
+                            <i class="bi bi-hourglass-split"></i> <span>Testing...</span>
+                        }
+                        else
+                        {
+                            <i class="bi bi-plug"></i> <span>Test Connection</span>
+                        }
+                    </button>
+                    @if (_testResult != null)
+                    {
+                        <span class="test-result @(_testSuccess ? "test-result--ok" : "test-result--fail")">
+                            <i class="bi @(_testSuccess ? "bi-check-circle-fill" : "bi-x-circle-fill")"></i>
+                            @_testResult
+                        </span>
+                    }
+                </div>
+            </div>
+        </section>
+
+        <div class="settings-footer">
+            <button class="btn-acuity primary" @onclick="SaveConfiguration" disabled="@_saving">
+                @if (_saving)
+                {
+                    <i class="bi bi-hourglass-split"></i> <span>Saving...</span>
+                }
+                else
+                {
+                    <i class="bi bi-shield-lock"></i> <span>Save Configuration</span>
+                }
+            </button>
+            <span style="color: var(--acuity-text-muted); font-size: 0.8rem;">
+                <i class="bi bi-lock-fill"></i> API keys are encrypted at rest using AES-256-GCM
+            </span>
+        </div>
+    }
+</div>
+
+<style>
+    .provider-toggle {
+        display: flex;
+        gap: 0;
+        margin-bottom: 1.5rem;
+        max-width: 560px;
+        border: 1px solid var(--acuity-border);
+        border-radius: 8px;
+        overflow: hidden;
+    }
+
+    .provider-toggle__btn {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        padding: 0.75rem 1.25rem;
+        background: transparent;
+        border: none;
+        color: var(--acuity-text-muted);
+        font-size: 0.9rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.25s;
+    }
+
+    .provider-toggle__btn:not(:last-child) {
+        border-right: 1px solid var(--acuity-border);
+    }
+
+    .provider-toggle__btn--active {
+        background: rgba(0, 177, 118, 0.12);
+        color: var(--acuity-clean-green);
+        font-weight: 600;
+    }
+
+    .provider-toggle__btn:hover:not(.provider-toggle__btn--active) {
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--acuity-text);
+    }
+
+    .input-with-toggle {
+        display: flex;
+        gap: 0;
+        align-items: stretch;
+    }
+
+    .input-with-toggle .text-input {
+        border-radius: 6px 0 0 6px;
+        flex: 1;
+    }
+
+    .btn-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 0.75rem;
+        background: var(--acuity-bg-card, var(--acuity-card));
+        border: 1px solid var(--acuity-border);
+        border-left: none;
+        border-radius: 0 6px 6px 0;
+        color: var(--acuity-text-muted);
+        cursor: pointer;
+        transition: color 0.2s;
+    }
+
+    .btn-icon:hover {
+        color: var(--acuity-orange);
+    }
+
+    .status-badge {
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 0.25rem 0.75rem;
+        border-radius: 12px;
+        letter-spacing: 0.5px;
+    }
+
+    .status-badge--active {
+        background: rgba(40, 167, 69, 0.15);
+        color: #28a745;
+    }
+
+    .status-badge--inactive {
+        background: rgba(255, 193, 7, 0.15);
+        color: #ffc107;
+    }
+
+    .test-result {
+        font-size: 0.8rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+
+    .test-result--ok { color: #28a745; }
+    .test-result--fail { color: #dc3545; }
+
+    .save-banner {
+        padding: 0.75rem 1rem;
+        border-radius: 8px;
+        margin-bottom: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.85rem;
+    }
+
+    .save-banner--success {
+        background: rgba(40, 167, 69, 0.1);
+        border: 1px solid rgba(40, 167, 69, 0.3);
+        color: #28a745;
+    }
+
+    .save-banner--error {
+        background: rgba(220, 53, 69, 0.1);
+        border: 1px solid rgba(220, 53, 69, 0.3);
+        color: #dc3545;
+    }
+
+    .settings-footer {
+        display: flex;
+        align-items: center;
+        gap: 1.5rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--acuity-border);
+        max-width: 560px;
+    }
+</style>
+
+@code {
+    private AppConfiguration _config = new();
+    private bool _loading = true;
+    private bool _saving;
+    private string? _saveMessage;
+    private bool _saveSuccess;
+    private bool _showKey;
+
+    // Test connection
+    private bool _testing;
+    private string? _testResult;
+    private bool _testSuccess;
+
+    private bool IsCurrentProviderConfigured => _config.SelectedProvider == "openai"
+        ? !string.IsNullOrWhiteSpace(_config.OpenAiApiKey)
+        : !string.IsNullOrWhiteSpace(_config.GeminiApiKey);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _config = await ConfigService.LoadAsync();
+        _loading = false;
+    }
+
+    private void GoHome() => Navigation.NavigateTo("/");
+
+    private async Task SaveConfiguration()
+    {
+        _saving = true;
+        _saveMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            await ConfigService.SaveAsync(_config);
+            _saveMessage = "Configuration saved successfully. API keys encrypted at rest.";
+            _saveSuccess = true;
+        }
+        catch (Exception ex)
+        {
+            _saveMessage = $"Failed to save: {ex.Message}";
+            _saveSuccess = false;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task TestConnection()
+    {
+        _testing = true;
+        _testResult = null;
+        StateHasChanged();
+
+        var provider = _config.SelectedProvider;
+        var key = provider == "openai" ? _config.OpenAiApiKey : _config.GeminiApiKey;
+        var error = await ConfigService.TestConnectionAsync(provider, key ?? "");
+        _testSuccess = error == null;
+        _testResult = error ?? "Connection successful!";
+        _testing = false;
+    }
+}

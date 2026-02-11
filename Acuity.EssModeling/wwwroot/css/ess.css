@@ -1,0 +1,515 @@
+/* ESS Modeling – Application-Specific Styles */
+
+/* ============================================================
+   Page Content
+   ============================================================ */
+.page-content {
+    max-width: 1400px;
+    margin: 0 auto;
+}
+
+/* ============================================================
+   Dashboard Grid
+   ============================================================ */
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 1.5rem;
+    margin-top: 1.5rem;
+}
+
+/* ============================================================
+   Project Card
+   ============================================================ */
+.project-card {
+    background: var(--acuity-surface);
+    border: 1px solid var(--acuity-border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    cursor: pointer;
+    text-decoration: none;
+    color: inherit;
+    display: block;
+}
+
+.project-card:hover {
+    border-color: var(--acuity-clean-green);
+    box-shadow: 0 0 0 1px var(--acuity-clean-green);
+}
+
+.project-card__title {
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin: 0 0 0.5rem;
+    color: var(--acuity-text);
+}
+
+.project-card__meta {
+    font-size: 0.8rem;
+    color: var(--acuity-text-muted);
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.project-card__stat {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+/* ============================================================
+   KPI Row
+   ============================================================ */
+.kpi-row {
+    display: flex;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 1.5rem;
+}
+
+.kpi-card {
+    background: var(--acuity-surface);
+    border: 1px solid var(--acuity-border);
+    border-radius: 12px;
+    padding: 1.25rem 1.5rem;
+    flex: 1;
+    min-width: 200px;
+}
+
+.kpi-card__label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--acuity-text-muted);
+    margin-bottom: 0.5rem;
+}
+
+.kpi-card__value {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--acuity-text);
+}
+
+.kpi-card__value.green {
+    color: var(--acuity-clean-green);
+}
+
+.kpi-card__value.orange {
+    color: var(--acuity-orange);
+}
+
+.kpi-card__value.blue {
+    color: var(--acuity-blue);
+}
+
+/* ============================================================
+   Section Headers
+   ============================================================ */
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.section-header h2 {
+    font-size: 1rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: var(--acuity-text-muted);
+    margin: 0;
+}
+
+/* ============================================================
+   Quick Actions
+   ============================================================ */
+.quick-actions {
+    display: flex;
+    gap: 0.75rem;
+}
+
+.btn-danger {
+    background: rgba(239, 68, 68, 0.15);
+    color: #ef4444;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    padding: 0.25rem 0.5rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    transition: all 0.2s ease;
+}
+
+.btn-danger:hover {
+    background: rgba(239, 68, 68, 0.3);
+    border-color: #ef4444;
+}
+
+/* ============================================================
+   Detail Page Layout
+   ============================================================ */
+.detail-layout {
+    display: grid;
+    grid-template-columns: 1fr 3fr;
+    gap: 1.5rem;
+}
+
+.detail-layout--full {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+    .detail-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ============================================================
+   Data Table
+   ============================================================ */
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+
+.data-table th {
+    text-align: left;
+    padding: 0.75rem 1rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-size: 0.7rem;
+    color: var(--acuity-text-muted);
+    border-bottom: 1px solid var(--acuity-border);
+}
+
+.data-table td {
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    color: var(--acuity-text);
+}
+
+.data-table tr:hover td {
+    background: rgba(255, 255, 255, 0.02);
+}
+
+/* ============================================================
+   Status Badges
+   ============================================================ */
+.status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.65rem;
+    border-radius: 100px;
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+
+.status-badge--pending {
+    background: rgba(255, 193, 7, 0.15);
+    color: #ffc107;
+}
+
+.status-badge--running {
+    background: rgba(30, 139, 247, 0.15);
+    color: var(--acuity-blue);
+}
+
+.status-badge--complete {
+    background: rgba(16, 185, 129, 0.15);
+    color: var(--acuity-clean-green);
+}
+
+.status-badge--error {
+    background: rgba(239, 68, 68, 0.15);
+    color: #ef4444;
+}
+
+/* ============================================================
+   Chart Container
+   ============================================================ */
+.chart-container {
+    position: relative;
+    width: 100%;
+    height: 350px;
+    margin: 1rem 0;
+}
+
+/* ============================================================
+   Upload Zone
+   ============================================================ */
+.upload-zone {
+    display: block;
+    border: 2px dashed var(--acuity-border);
+    border-radius: 12px;
+    padding: 3rem 2rem;
+    text-align: center;
+    transition: border-color 0.2s ease, background 0.2s ease;
+    cursor: pointer;
+}
+
+.upload-zone:hover,
+.upload-zone.drag-over {
+    border-color: var(--acuity-clean-green);
+    background: rgba(16, 185, 129, 0.05);
+}
+
+.upload-zone__icon {
+    font-size: 2.5rem;
+    color: var(--acuity-text-muted);
+    margin-bottom: 1rem;
+}
+
+.upload-zone__text {
+    color: var(--acuity-text-muted);
+    font-size: 0.9rem;
+}
+
+.upload-zone__text strong {
+    color: var(--acuity-clean-green);
+}
+
+/* ============================================================
+   Progress Bar
+   ============================================================ */
+.optimization-progress {
+    background: var(--acuity-surface);
+    border: 1px solid var(--acuity-border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin: 1rem 0;
+}
+
+.progress-bar-container {
+    height: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+    overflow: hidden;
+    margin: 1rem 0;
+}
+
+.progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--acuity-clean-green), var(--acuity-blue));
+    border-radius: 4px;
+    transition: width 0.3s ease;
+}
+
+/* ============================================================
+   Version Comparison
+   ============================================================ */
+.version-compare {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+}
+
+.delta-positive {
+    color: var(--acuity-clean-green);
+}
+
+.delta-negative {
+    color: #ef4444;
+}
+
+/* ============================================================
+   Empty State
+   ============================================================ */
+.empty-state {
+    text-align: center;
+    padding: 4rem 2rem;
+    color: var(--acuity-text-muted);
+}
+
+.empty-state__icon {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+    opacity: 0.4;
+}
+
+.empty-state__title {
+    font-size: 1.2rem;
+    font-weight: 600;
+    color: var(--acuity-text);
+    margin-bottom: 0.5rem;
+}
+
+.empty-state__text {
+    font-size: 0.9rem;
+    max-width: 400px;
+    margin: 0 auto 1.5rem;
+}
+
+/* ============================================================
+   Form Sections
+   ============================================================ */
+.form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+}
+
+.form-grid--3col {
+    grid-template-columns: 1fr 1fr 1fr;
+}
+
+@media (max-width: 700px) {
+
+    .form-grid,
+    .form-grid--3col {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ============================================================
+   Monthly Summary Table
+   ============================================================ */
+.monthly-summary .data-table td.number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.monthly-summary .data-table th.number {
+    text-align: right;
+}
+
+.monthly-summary .data-table tfoot td {
+    font-weight: 700;
+    border-top: 2px solid var(--acuity-border);
+}
+
+/* ============================================================
+   Config Edit Form
+   ============================================================ */
+.config-edit-card {
+    margin-bottom: 1.5rem;
+}
+
+.config-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.config-form__group h3 {
+    font-size: 0.85rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--acuity-text-muted);
+    margin-bottom: 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.config-form__group h3 i {
+    font-size: 1rem;
+}
+
+.config-form__fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 0.75rem;
+}
+
+.config-form__field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.config-form__field label {
+    font-size: 0.78rem;
+    color: var(--acuity-text-muted);
+    letter-spacing: 0.5px;
+}
+
+.config-form__field input[type="number"],
+.config-form__field input[type="text"] {
+    background: var(--acuity-input-bg, rgba(255, 255, 255, 0.06));
+    border: 1px solid var(--acuity-border);
+    border-radius: 6px;
+    color: var(--acuity-text);
+    padding: 0.45rem 0.6rem;
+    font-size: 0.88rem;
+    font-variant-numeric: tabular-nums;
+    transition: border-color 0.2s;
+}
+
+.config-form__field input[type="number"]:focus,
+.config-form__field input[type="text"]:focus {
+    outline: none;
+    border-color: var(--acuity-clean-green);
+}
+
+.config-form__field input[type="checkbox"] {
+    accent-color: var(--acuity-clean-green);
+    width: 16px;
+    height: 16px;
+}
+
+.config-form__actions {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--acuity-border);
+}
+
+/* Constraints form inside Model Versions card */
+.constraints-form {
+    padding: 0.5rem 0 1rem;
+    border-bottom: 1px solid var(--acuity-border);
+    margin-bottom: 1rem;
+}
+
+/* ============================================================
+   Winner Banner & Card Highlight
+   ============================================================ */
+.winner-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.85rem 1.25rem;
+    margin: 1.25rem 0;
+    border: 1px solid var(--acuity-clean-green);
+    border-radius: 8px;
+    background: rgba(0, 200, 83, 0.06);
+    color: var(--acuity-clean-green);
+    font-size: 0.95rem;
+}
+
+.winner-banner i {
+    font-size: 1.3rem;
+    color: #fbbf24;
+    /* gold trophy */
+}
+
+.card--winner {
+    border-left: 3px solid var(--acuity-clean-green);
+    background: rgba(0, 200, 83, 0.03);
+}
+
+/* ============================================================
+   Peak Demand Summary (below interval chart)
+   ============================================================ */
+.peak-demand-summary {
+    display: flex;
+    gap: 2rem;
+    flex-wrap: wrap;
+    padding: 0.75rem 0 0;
+    margin-top: 0.75rem;
+    border-top: 1px solid var(--acuity-border);
+    font-size: 0.85rem;
+    color: var(--acuity-text-secondary);
+}
+
+.peak-demand-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}

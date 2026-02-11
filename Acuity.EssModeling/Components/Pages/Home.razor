@@ -1,0 +1,165 @@
+﻿@page "/"
+@using Acuity.EssModeling.Services
+@using Acuity.EssModeling.Data.Entities
+@inject ProjectService ProjectService
+@inject NavigationManager Navigation
+@rendermode InteractiveServer
+
+<PageTitle>ESS Modeling</PageTitle>
+
+<div class="page-content">
+    <a href="/settings" style="color: var(--acuity-clean-green); text-decoration: none; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.35rem; margin-bottom: 0.75rem;">
+        <i class="bi bi-gear"></i> Settings
+    </a>
+
+    <div class="section-header">
+        <h2>Projects</h2>
+        <div class="quick-actions">
+            <button class="btn-acuity primary" @onclick="ShowCreateDialog">
+                <i class="bi bi-plus-lg"></i> New Project
+            </button>
+        </div>
+    </div>
+
+    @if (_projects == null)
+    {
+        <div class="empty-state">
+            <div class="empty-state__icon"><i class="bi bi-hourglass-split"></i></div>
+            <div class="empty-state__text">Loading projects...</div>
+        </div>
+    }
+    else if (_projects.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-state__icon"><i class="bi bi-lightning-charge"></i></div>
+            <div class="empty-state__title">No Projects Yet</div>
+            <div class="empty-state__text">
+                Create your first ESS microgrid project to start modeling PV + Battery optimization scenarios.
+            </div>
+            <button class="btn-acuity primary" @onclick="ShowCreateDialog">
+                <i class="bi bi-plus-lg"></i> Create First Project
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="kpi-row">
+            <div class="kpi-card">
+                <div class="kpi-card__label">Total Projects</div>
+                <div class="kpi-card__value blue">@_projects.Count</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-card__label">Models Completed</div>
+                <div class="kpi-card__value green">@_projects.Sum(p => p.ModelVersions?.Count(v => v.Status == ModelStatus.Complete) ?? 0)</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-card__label">Datasets Uploaded</div>
+                <div class="kpi-card__value orange">@_projects.Sum(p => p.Datasets?.Count ?? 0)</div>
+            </div>
+        </div>
+
+        <div class="dashboard-grid">
+            @foreach (var project in _projects)
+            {
+                <a class="project-card" href="/project/@project.Id">
+                    <div class="project-card__title">@project.Name</div>
+                    @if (!string.IsNullOrWhiteSpace(project.Description))
+                    {
+                        <div style="color: var(--acuity-text-muted); font-size: 0.85rem; margin-bottom: 0.75rem;">
+                            @project.Description
+                        </div>
+                    }
+                    <div class="project-card__meta">
+                        <span class="project-card__stat">
+                            <i class="bi bi-file-earmark-bar-graph"></i>
+                            @(project.Datasets?.Count ?? 0) dataset(s)
+                        </span>
+                        <span class="project-card__stat">
+                            <i class="bi bi-layers"></i>
+                            @(project.ModelVersions?.Count ?? 0) version(s)
+                        </span>
+                        <span class="project-card__stat">
+                            <i class="bi bi-calendar3"></i>
+                            @project.CreatedUtc.ToString("MMM d, yyyy")
+                        </span>
+                        @if (project.MicrogridConfig != null)
+                        {
+                            <span class="project-card__stat">
+                                <i class="bi bi-sun"></i>
+                                @project.MicrogridConfig.SolarCapacityKwDc.ToString("N0") kW PV
+                            </span>
+                            <span class="project-card__stat">
+                                <i class="bi bi-battery-charging"></i>
+                                @project.MicrogridConfig.BatteryEnergyCapacityKwh.ToString("N0") kWh ESS
+                            </span>
+                        }
+                    </div>
+                </a>
+            }
+        </div>
+    }
+</div>
+
+@* Create Project Dialog *@
+@if (_showCreateDialog)
+{
+    <div class="modal-overlay" @onclick="HideCreateDialog">
+        <div class="modal-dialog" @onclick:stopPropagation="true">
+            <div class="card">
+                <header class="card-header">
+                    <h2>New Project</h2>
+                </header>
+                <div class="card-body">
+                    <label class="text-label" for="project-name">Project Name</label>
+                    <input id="project-name" class="text-input" @bind="_newName" @bind:event="oninput"
+                           placeholder="e.g. CSUB Campus Microgrid" />
+
+                    <label class="text-label" for="project-desc" style="margin-top: 1rem;">Description (optional)</label>
+                    <textarea id="project-desc" class="text-input" @bind="_newDescription" @bind:event="oninput"
+                              rows="3" placeholder="Brief description of the microgrid study..."></textarea>
+
+                    <div style="display: flex; gap: 0.75rem; margin-top: 1.5rem; justify-content: flex-end;">
+                        <button class="btn-acuity" @onclick="HideCreateDialog">Cancel</button>
+                        <button class="btn-acuity primary" @onclick="CreateProject"
+                                disabled="@string.IsNullOrWhiteSpace(_newName)">
+                            <i class="bi bi-plus-lg"></i> Create
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Project>? _projects;
+    private bool _showCreateDialog;
+    private string _newName = "";
+    private string _newDescription = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProjects();
+    }
+
+    private async Task LoadProjects()
+    {
+        _projects = await ProjectService.GetAllAsync();
+    }
+
+    private void ShowCreateDialog() => _showCreateDialog = true;
+    private void HideCreateDialog()
+    {
+        _showCreateDialog = false;
+        _newName = "";
+        _newDescription = "";
+    }
+
+    private async Task CreateProject()
+    {
+        if (string.IsNullOrWhiteSpace(_newName)) return;
+        var project = await ProjectService.CreateAsync(_newName.Trim(), _newDescription.Trim());
+        HideCreateDialog();
+        Navigation.NavigateTo($"/project/{project.Id}");
+    }
+}
