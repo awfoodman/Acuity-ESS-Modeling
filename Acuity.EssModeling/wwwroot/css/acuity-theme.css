@@ -179,6 +179,65 @@ a:focus {
   color: inherit;
 }
 
+.btn-acuity {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0.5rem 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  border: 1px solid var(--acuity-border-strong);
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: var(--acuity-text);
+  cursor: pointer;
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s, transform 0.15s;
+}
+
+.btn-acuity:hover {
+  background-color: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.btn-acuity:active {
+  transform: scale(0.97);
+}
+
+.btn-acuity.primary {
+  background-color: rgba(0, 177, 118, 0.18);
+  border-color: var(--acuity-clean-green);
+  color: #ffffff;
+}
+
+.btn-acuity.primary:hover {
+  background-color: rgba(0, 177, 118, 0.3);
+}
+
+.btn-acuity.danger {
+  background-color: rgba(225, 82, 62, 0.15);
+  border-color: var(--acuity-red);
+  color: var(--acuity-red);
+}
+
+.btn-acuity.danger:hover {
+  background-color: rgba(225, 82, 62, 0.3);
+}
+
+.btn-acuity.btn-sm {
+  padding: 0.3rem 0.85rem;
+  font-size: 0.75rem;
+}
+
+.btn-acuity:disabled,
+.btn-acuity[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 .btn-outline-primary,
 .btn-outline-secondary,
 .btn-outline-success,
